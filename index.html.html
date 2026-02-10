@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Truck Tire Depth Management</title>
+    <style>
+        body { font-family: sans-serif; background: #f4f4f4; padding: 20px; display: flex; flex-direction: column; align-items: center; }
+        .truck-diagram { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); margin-bottom: 20px; }
+        .axle-row { display: flex; justify-content: space-between; align-items: center; width: 400px; margin: 15px 0; }
+        .axle-label { font-weight: bold; font-size: 0.9em; text-align: center; flex-grow: 1; }
+        .tire-group { display: flex; gap: 5px; }
+        .tire { width: 25px; height: 50px; border: 2px solid #333; border-radius: 5px; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: bold; background: #eee; }
+        
+        /* Condition Colors */
+        .good { background-color: #4CAF50; color: white; }
+        .average { background-color: #FFC107; color: black; }
+        .worse { background-color: #F44336; color: white; }
+
+        .controls { background: white; padding: 20px; border-radius: 8px; width: 400px; }
+        textarea { width: 100%; height: 80px; margin-top: 10px; border: 1px solid #ccc; border-radius: 4px; padding: 10px; }
+        button { margin-top: 10px; padding: 10px; background: #007bff; color: white; border: none; border-radius: 4px; cursor: pointer; width: 100%; }
+        button:hover { background: #0056b3; }
+        .legend { margin-top: 10px; font-size: 0.8em; }
+
+        <link rel="manifest" href="manifest.json">
+<script>
+  if('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js');
+  }
+</script>
+    </style>
+</head>
+<body>
+<img src="C:\Users\GSG User\OneDrive - Gulf Star Global Trading DMCC\Desktop\TRUCK RO APP\gsg_energies_cover.jpeg">
+    <h2>Tire Depth Optimization Tool</h2>
+
+    <div class="truck-diagram" id="diagram">
+        <div class="axle-row">
+            <div class="tire-group"><div class="tire" id="h1-l">L</div></div>
+            <div class="axle-label">1st Axle HEAD</div>
+            <div class="tire-group"><div class="tire" id="h1-r">R</div></div>
+        </div>
+        <div class="axle-row">
+            <div class="tire-group"><div class="tire" id="h2-l-o">O</div><div class="tire" id="h2-l-i">I</div></div>
+            <div class="axle-label">2nd Axle DIFF</div>
+            <div class="tire-group"><div class="tire" id="h2-r-i">I</div><div class="tire" id="h2-r-o">O</div></div>
+        </div>
+        <div class="axle-row">
+            <div class="tire-group"><div class="tire" id="h3-l-o">O</div><div class="tire" id="h3-l-i">I</div></div>
+            <div class="axle-label">3rd Axle DIFF</div>
+            <div class="tire-group"><div class="tire" id="h3-r-i">I</div><div class="tire" id="h3-r-o">O</div></div>
+        </div>
+
+        <div style="text-align:center; margin: 20px 0; border-top: 2px dashed #ccc; padding-top: 10px;">Trailer Connection</div>
+
+        <div class="axle-row">
+            <div class="tire-group"><div class="tire" id="t1-l-o">O</div><div class="tire" id="t1-l-i">I</div></div>
+            <div class="axle-label">1st Axle TRAILER</div>
+            <div class="tire-group"><div class="tire" id="t1-r-i">I</div><div class="tire" id="t1-r-o">O</div></div>
+        </div>
+        <div class="axle-row">
+            <div class="tire-group"><div class="tire" id="t2-l-o">O</div><div class="tire" id="t2-l-i">I</div></div>
+            <div class="axle-label">2nd Axle TRAILER</div>
+            <div class="tire-group"><div class="tire" id="t2-r-i">I</div><div class="tire" id="t2-r-o">O</div></div>
+        </div>
+        <div class="axle-row">
+            <div class="tire-group"><div class="tire" id="t3-l-o">O</div><div class="tire" id="t3-l-i">I</div></div>
+            <div class="axle-label">3rd Axle TRAILER</div>
+            <div class="tire-group"><div class="tire" id="t3-r-i">I</div><div class="tire" id="t3-r-o">O</div></div>
+        </div>
+    </div>
+
+    <div class="controls">
+        <label>Enter 22 Depth Values (comma or space separated):</label>
+        <textarea id="depthInput" placeholder="e.g. 12.5, 9.2, 4.1, 11, 8.5..."></textarea>
+        <button onclick="calculatePlacement()">Optimize Placement</button>
+        <div class="legend">
+            <span style="color:green">● Good (8.5-12.9)</span> | 
+            <span style="color:orange">● Average (3.5-8.49)</span> | 
+            <span style="color:red">● Worse (0-3.49)</span>
+        </div>
+    </div>
+
+    <script>
+        function getCondition(val) {
+            if (val >= 8.5) return 'good';
+            if (val >= 3.5) return 'average';
+            return 'worse';
+        }
+
+        function updateTire(id, value) {
+            const el = document.getElementById(id);
+            el.innerText = value.toFixed(1);
+            el.className = 'tire ' + getCondition(value);
+        }
+
+        function arrangeGroup(tires, ids) {
+            // Sort tires descending
+            tires.sort((a, b) => b - a);
+            // Outer tires get the 'Good' condition if available
+            // In our dual setup: [OuterL, InnerL, InnerR, OuterR]
+            // We put better tires on indices 0 and 3 (the outers)
+            updateTire(ids[0], tires[0]); // Outer Left
+            updateTire(ids[3], tires[1]); // Outer Right
+            updateTire(ids[1], tires[2]); // Inner Left
+            updateTire(ids[2], tires[3]); // Inner Right
+        }
+
+        function calculatePlacement() {
+            const input = document.getElementById('depthInput').value;
+            const values = input.split(/[,\s]+/).map(Number).filter(n => !isNaN(n));
+
+            if (values.length < 22) {
+                alert("Please enter at least 22 depth values.");
+                return;
+            }
+
+            // Sort all values descending
+            values.sort((a, b) => b - a);
+
+            // Logic:
+            // 1. Head Axle 1 gets the top 2
+            updateTire('h1-l', values[0]);
+            updateTire('h1-r', values[1]);
+            let remaining = values.slice(2);
+
+            // 2. Trailer logic (12 tires total)
+            // Highest 4 -> 3rd Axle Trailer
+            // Next 4 -> 1st Axle Trailer
+            // Next 4 -> 2nd Axle Trailer
+            const trailerTires = remaining.slice(0, 12);
+            const headDiffTires = remaining.slice(12, 20);
+
+            // Assign Trailer
+            arrangeGroup(trailerTires.slice(0, 4), ['t3-l-o', 't3-l-i', 't3-r-i', 't3-r-o']);
+            arrangeGroup(trailerTires.slice(4, 8), ['t1-l-o', 't1-l-i', 't1-r-i', 't1-r-o']);
+            arrangeGroup(trailerTires.slice(8, 12), ['t2-l-o', 't2-l-i', 't2-r-i', 't2-r-o']);
+
+            // Assign Head Diffs (Randomly from remaining, but outers are better)
+            arrangeGroup(headDiffTires.slice(0, 4), ['h2-l-o', 'h2-l-i', 'h2-r-i', 'h2-r-o']);
+            arrangeGroup(headDiffTires.slice(4, 8), ['h3-l-o', 'h3-l-i', 'h3-r-i', 'h3-r-o']);
+        }
+    </script>
+</body>
+</html>
